@@ -19,7 +19,7 @@ class CitizenData(BaseModel):
     fullName: str
     mobileNumber: str
     emailAddress: str
-    aadhaarNumber: Optional[str] = "NOT_PROVIDED"  # Safe default token [Aadhaar Redacted]
+    aadhaarNumber: Optional[str] = "NOT_PROVIDED" # Safe Placeholder [Aadhaar Redacted]
     dob: str
     gender: str
     category: str
@@ -34,7 +34,8 @@ class CitizenData(BaseModel):
 
 @app.post("/api/check-eligibility")
 async def check_eligibility(data: CitizenData):
-    N8N_WEBHOOK_URL = "http://localhost:5678/webhook/8f42e641-d1a2-4751-925e-002e918ed2b9"
+    # 🚀 Strictly using the dynamic Localtunnel endpoint you just created
+    N8N_WEBHOOK_URL = "https://icy-sheep-sort.loca.lt/webhook/8f42e641-d1a2-4751-925e-002e918ed2b9"
     
     payload = {
         "fullName": data.fullName,
@@ -54,30 +55,39 @@ async def check_eligibility(data: CitizenData):
     }
     
     try:
-        response = requests.post(N8N_WEBHOOK_URL, json=payload, timeout=30)
+        # Localtunnel headers to bypass the initial browser warning page
+        headers = {
+            "Content-Type": "application/json",
+            "Bypass-Tunnel-Reminder": "true"
+        }
+        
+        response = requests.post(N8N_WEBHOOK_URL, json=payload, headers=headers, timeout=30)
         
         if response.status_code == 200:
             res_data = response.json()
             
-            # Agar n8n direct list return kare
+            # Unwrapping n8n list structure safely if needed
             if isinstance(res_data, list) and len(res_data) > 0:
                 res_data = res_data[0]
                 
-            # Extract content cleanly
             output_content = res_data.get("output", res_data)
             
-            # Agar output string hai (Markdown block), toh load karein
+            # String parsing logic if n8n returns stringified JSON markdown block
             if isinstance(output_content, str):
                 try:
                     clean_str = output_content.replace("```json", "").replace("```", "").strip()
                     output_content = json.loads(clean_str)
-                except Exception:
+                except:
                     pass
                     
+            final_schemes = output_content.get("schemes", output_content if isinstance(output_content, list) else [])
+            
             return {
                 "status": "success",
-                "schemes": output_content.get("schemes", output_content if isinstance(output_content, list) else [])
+                "schemes": final_schemes
             }
-        return {"status": "error", "message": "N8N failed"}
+            
+        return {"status": "error", "message": f"N8N Node error code {response.status_code}"}
+        
     except Exception as e:
         return {"status": "error", "message": str(e)}
